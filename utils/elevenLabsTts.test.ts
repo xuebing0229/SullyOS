@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { APIConfig, CharacterProfile } from '../types';
 import {
   buildElevenLabsRequestBody,
+  friendlyElevenLabsError,
   cleanTextForTtsElevenLabs,
   ELEVENLABS_LEGACY_PRESET_ID,
   getActiveElevenLabsAccountPreset,
@@ -204,5 +205,26 @@ describe('ElevenLabs prompt and provider routing', () => {
     expect(getElevenLabsVoiceActingGuide('eleven_v4')).toContain('Audio Tags');
     expect(getElevenLabsVoiceActingGuide('eleven_v4_turbo')).toContain('ElevenLabs v4');
     expect(normalizeTtsProvider('elevenlabs')).toBe('elevenlabs');
+  });
+});
+
+describe('ElevenLabs upstream error details', () => {
+  const body = { detail: { status: 'voice_access_denied', message: 'Voice is unavailable for this account.' } };
+  const expected = 'ElevenLabs 语音合成失败 (HTTP 403)：voice_access_denied：Voice is unavailable for this account.';
+
+  it('preserves the original status and message for native and web HTTP errors', () => {
+    expect(friendlyElevenLabsError(403, body)).toBe(expected);
+    expect(friendlyElevenLabsError(403, JSON.stringify(body))).toBe(expected);
+    expect(friendlyElevenLabsError(403, btoa(JSON.stringify(body)))).toBe(expected);
+  });
+
+  it('preserves plain-text errors and does not invent a reason for an empty response', () => {
+    expect(friendlyElevenLabsError(403, 'Access denied by upstream')).toContain('Access denied by upstream');
+    expect(friendlyElevenLabsError(403, '')).toContain('服务端未返回具体错误原因');
+    expect(friendlyElevenLabsError(429, { detail: { status: 'concurrent_limit', message: 'Too many concurrent requests' } })).toContain('concurrent_limit：Too many concurrent requests');
+  });
+
+  it('does not expose the API key in an upstream message', () => {
+    expect(friendlyElevenLabsError(401, 'Rejected secret-test-key', 'secret-test-key')).not.toContain('secret-test-key');
   });
 });

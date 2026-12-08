@@ -367,14 +367,35 @@ const elevenLabsFetchTurboAudio = async (
   });
 };
 
-const friendlyElevenLabsError = (status: number, detail: string): string => {
-  const normalized = detail.toLowerCase();
-  if (status === 401 || normalized.includes('invalid api key')) return 'ElevenLabs API Key 无效或已过期';
-  if (status === 402 || normalized.includes('quota') || normalized.includes('credits')) return 'ElevenLabs 额度不足';
-  if (status === 403) return 'ElevenLabs 拒绝访问，请检查 Key 权限或 IP 限制';
-  if (status === 404) return 'ElevenLabs Voice ID 或模型不存在';
-  if (status === 429) return 'ElevenLabs 请求过于频繁，请稍后再试';
-  return `ElevenLabs TTS 失败 (HTTP ${status})${detail ? `：${detail.slice(0, 240)}` : ''}`;
+/** Keep the upstream error code and message; an HTTP status alone cannot explain a rejection. */
+export const friendlyElevenLabsError = (status: number, raw: unknown, apiKey = ''): string => {
+  let detail: unknown = raw;
+  if (typeof detail === 'string') {
+    const body = detail.trim();
+    try {
+      detail = JSON.parse(body);
+    } catch {
+      // Capacitor's blob response can carry a base64-encoded JSON error.
+      if (body && /^[A-Za-z0-9+/]+={0,2}$/.test(body) && body.length % 4 === 0) {
+        try {
+          detail = JSON.parse(new TextDecoder().decode(base64ToBytes(body)));
+        } catch { detail = body; }
+      } else {
+        detail = body;
+      }
+    }
+  }
+  const record = detail && typeof detail === 'object' ? detail as Record<string, unknown> : null;
+  const upstream = record?.detail ?? record?.error ?? detail;
+  const fields = upstream && typeof upstream === 'object' ? upstream as Record<string, unknown> : null;
+  const code = typeof fields?.status === 'string' ? fields.status : typeof fields?.code === 'string' ? fields.code : '';
+  const message = typeof fields?.message === 'string' ? fields.message : '';
+  let reason = [code, message].filter(Boolean).join('：');
+  if (!reason && upstream != null) {
+    reason = typeof upstream === 'string' ? upstream.trim() : JSON.stringify(upstream);
+  }
+  if (apiKey) reason = reason.split(apiKey).join('[已隐藏 Key]');
+  return 'ElevenLabs 语音合成失败 (HTTP ' + status + ')：' + (reason || '服务端未返回具体错误原因');
 };
 
 const elevenLabsFetchAudio = async (
@@ -395,7 +416,7 @@ const elevenLabsFetchAudio = async (
       responseType: 'blob',
     });
     if (response.status < 200 || response.status >= 300) {
-      throw new Error(friendlyElevenLabsError(response.status, String(response.data || '')));
+      throw new Error(friendlyElevenLabsError(response.status, response.data, apiKey));
     }
     const blob = base64ToBlob(String(response.data || ''));
     if (!blob.size) throw new Error('ElevenLabs 返回了空音频');
@@ -413,7 +434,7 @@ const elevenLabsFetchAudio = async (
   if (!response.ok) {
     let detail = '';
     try { detail = await response.text(); } catch { /* ignore */ }
-    throw new Error(friendlyElevenLabsError(response.status, detail));
+    throw new Error(friendlyElevenLabsError(response.status, detail, apiKey));
   }
   const blob = await response.blob();
   if (!blob.size) throw new Error('ElevenLabs 返回了空音频');
