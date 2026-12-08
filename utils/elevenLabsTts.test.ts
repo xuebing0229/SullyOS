@@ -210,7 +210,7 @@ describe('ElevenLabs prompt and provider routing', () => {
 
 describe('ElevenLabs upstream error details', () => {
   const body = { detail: { status: 'voice_access_denied', message: 'Voice is unavailable for this account.' } };
-  const expected = 'ElevenLabs 语音合成失败 (HTTP 403)：voice_access_denied：Voice is unavailable for this account.';
+  const expected = 'ElevenLabs 语音合成失败 (HTTP 403)：当前账号无权使用此音色。（原始报错：voice_access_denied：Voice is unavailable for this account.）';
 
   it('preserves the original status and message for native and web HTTP errors', () => {
     expect(friendlyElevenLabsError(403, body)).toBe(expected);
@@ -226,5 +226,34 @@ describe('ElevenLabs upstream error details', () => {
 
   it('does not expose the API key in an upstream message', () => {
     expect(friendlyElevenLabsError(401, 'Rejected secret-test-key', 'secret-test-key')).not.toContain('secret-test-key');
+  });
+});
+
+describe('ElevenLabs Chinese error descriptions', () => {
+  it('explains moderation and partial refunds without inferring refunds from the code alone', () => {
+    const message = 'The text you are trying to use may violate our Terms of Service and has been blocked. You have been partially refunded for this request.';
+    const result = friendlyElevenLabsError(403, { detail: { status: 'content_against_policy', message } });
+    expect(result).toContain('语音文本可能违反 ElevenLabs 服务条款，已被内容审核拦截。本次请求仅退还了部分额度。');
+    expect(result).toContain(message);
+    expect(friendlyElevenLabsError(403, { detail: { status: 'content_against_policy' } })).not.toContain('退还');
+  });
+
+  it('prefers the current code field and retains diagnostic metadata', () => {
+    const result = friendlyElevenLabsError(400, { detail: {
+      code: 'invalid_parameters', status: 'legacy_status', message: 'Invalid value',
+      request_id: 'req123', param: 'stability',
+    } });
+    expect(result).toContain('请求中存在无效参数');
+    expect(result).toContain('相关参数：stability');
+    expect(result).toContain('请求编号：req123');
+    expect(result).toContain('Invalid value');
+  });
+
+  it('keeps unknown errors without inventing a cause and supports WebSocket errors', () => {
+    expect(friendlyElevenLabsError(403, { detail: { code: 'new_code', message: 'Unknown restriction' } }))
+      .toContain('未收录的错误');
+    expect(friendlyElevenLabsError(null, { error: { code: 'system_busy' } }))
+      .toContain('ElevenLabs 服务繁忙');
+    expect(friendlyElevenLabsError(null, { error: 'system_busy' })).not.toContain('HTTP null');
   });
 });

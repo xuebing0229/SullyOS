@@ -349,8 +349,7 @@ const elevenLabsFetchTurboAudio = async (
       let message: any;
       try { message = JSON.parse(String(event.data || '')); } catch { return; }
       if (message?.error) {
-        const detail = typeof message.error === 'string' ? message.error : JSON.stringify(message.error);
-        finish(new Error(`ElevenLabs v4 Turbo 合成失败：${detail.slice(0, 240)}`));
+        finish(new Error(friendlyElevenLabsError(null, message, apiKey)));
         return;
       }
       if (typeof message?.audio === 'string' && message.audio) chunks.push(base64ToBytes(message.audio));
@@ -367,8 +366,76 @@ const elevenLabsFetchTurboAudio = async (
   });
 };
 
+/** 中文解释以官方错误代码为准，不根据 HTTP 403 猜测具体原因。 */
+const ELEVENLABS_ERROR_ZH: Readonly<Record<string, string>> = {
+  content_against_policy: '语音文本可能违反 ElevenLabs 服务条款，已被内容审核拦截。',
+  invalid_api_key: 'API Key 无效。',
+  missing_api_key: '请求未提供 API Key。',
+  invalid_authorization_header: '身份验证请求头格式无效。',
+  unauthorized: '请求未通过身份验证。',
+  sign_in_required: '此操作需要登录。',
+  forbidden: '服务端拒绝访问。',
+  insufficient_permissions: '当前账号或 Key 缺少此操作的权限。',
+  workspace_access_denied: '无权访问该工作区。',
+  feature_not_available: '当前订阅套餐不支持此功能。',
+  subscription_required: '此功能需要付费订阅。',
+  voice_access_denied: '当前账号无权使用此音色。',
+  voice_not_found: '指定的音色不存在。',
+  invalid_voice_id: '音色 ID 格式无效。',
+  model_access_denied: '当前账号无权使用此模型。',
+  model_not_found: '指定的语音模型不存在。',
+  unsupported_model: '当前模型不支持此操作。',
+  quota_exceeded: '请求超出账号的可用额度。',
+  insufficient_credits: '账号可用额度不足。',
+  payment_required: '账号额度不足或需要付款。',
+  text_too_long: '待合成文本超出长度限制。',
+  max_character_limit_exceeded: '待合成文本超出字符数限制。',
+  text_too_short: '待合成文本太短。',
+  empty_text: '待合成文本为空。',
+  invalid_text: '待合成文本存在无效字符或格式。',
+  invalid_parameters: '请求中存在无效参数。',
+  missing_required_field: '请求缺少必填参数。',
+  invalid_voice_settings: '音色设置参数无效。',
+  invalid_output_format: '不支持指定的音频输出格式。',
+  invalid_audio: '音频无效或已损坏。',
+  invalid_audio_format: '不支持指定的音频格式。',
+  bad_request: '服务端无法理解此请求。',
+  malformed_json: '请求数据格式不正确。',
+  invalid_content_type: '请求内容类型无效。',
+  request_too_large: '请求数据超出大小限制。',
+  rate_limit_exceeded: '请求频率超出限制。',
+  concurrent_limit_exceeded: '同时生成的请求数超过并发限制。',
+  too_many_concurrent_requests: '同时生成的请求数超过并发限制。',
+  concurrent_limit: '同时生成的请求数超过并发限制。',
+  system_busy: 'ElevenLabs 服务繁忙。',
+  internal_error: 'ElevenLabs 服务端发生内部错误。',
+  service_unavailable: 'ElevenLabs 服务暂时不可用。',
+  maintenance: 'ElevenLabs 正在维护。',
+  validation_error: '请求参数校验失败。',
+  invalid_request: '请求格式或参数不正确。',
+  authentication_error: '身份验证失败。',
+  authorization_error: '服务端拒绝授权。',
+  not_found: '请求的资源不存在。',
+  conflict: '请求与当前资源状态冲突。',
+  rate_limit_error: '请求受到频率或并发限制。',
+};
+
+const getElevenLabsErrorZh = (code: string, message: string, type: string): string => {
+  const lookup = (key: string): string => Object.prototype.hasOwnProperty.call(ELEVENLABS_ERROR_ZH, key)
+    ? ELEVENLABS_ERROR_ZH[key] : '';
+  const normalized = code.toLowerCase();
+  const original = message.toLowerCase();
+  let translated = lookup(normalized) || lookup(original) || lookup(type.toLowerCase());
+  if (!translated && /may violate our terms of service and has been blocked/i.test(message)) {
+    translated = ELEVENLABS_ERROR_ZH.content_against_policy;
+  }
+  if (!translated && /[\u3400-\u9fff]/.test(message)) return message;
+  if (translated && /partially refunded/i.test(message)) translated += '本次请求仅退还了部分额度。';
+  return translated;
+};
+
 /** Keep the upstream error code and message; an HTTP status alone cannot explain a rejection. */
-export const friendlyElevenLabsError = (status: number, raw: unknown, apiKey = ''): string => {
+export const friendlyElevenLabsError = (status: number | null, raw: unknown, apiKey = ''): string => {
   let detail: unknown = raw;
   if (typeof detail === 'string') {
     const body = detail.trim();
@@ -388,14 +455,21 @@ export const friendlyElevenLabsError = (status: number, raw: unknown, apiKey = '
   const record = detail && typeof detail === 'object' ? detail as Record<string, unknown> : null;
   const upstream = record?.detail ?? record?.error ?? detail;
   const fields = upstream && typeof upstream === 'object' ? upstream as Record<string, unknown> : null;
-  const code = typeof fields?.status === 'string' ? fields.status : typeof fields?.code === 'string' ? fields.code : '';
+  const code = typeof fields?.code === 'string' ? fields.code : typeof fields?.status === 'string' ? fields.status : '';
+  const type = typeof fields?.type === 'string' ? fields.type : '';
   const message = typeof fields?.message === 'string' ? fields.message : '';
   let reason = [code, message].filter(Boolean).join('：');
   if (!reason && upstream != null) {
     reason = typeof upstream === 'string' ? upstream.trim() : JSON.stringify(upstream);
   }
-  if (apiKey) reason = reason.split(apiKey).join('[已隐藏 Key]');
-  return 'ElevenLabs 语音合成失败 (HTTP ' + status + ')：' + (reason || '服务端未返回具体错误原因');
+  const translated = getElevenLabsErrorZh(code, message || (typeof upstream === 'string' ? upstream : ''), type);
+  const summary = translated || (reason ? '服务端返回了未收录的错误，具体原因见原始报错。' : '服务端未返回具体错误原因');
+  const requestId = typeof fields?.request_id === 'string' ? '；请求编号：' + fields.request_id : '';
+  const param = typeof fields?.param === 'string' ? '；相关参数：' + fields.param : '';
+  const statusLabel = status === null ? '' : ' (HTTP ' + status + ')';
+  const original = reason && reason !== summary ? '（原始报错：' + reason + '）' : '';
+  const result = 'ElevenLabs 语音合成失败' + statusLabel + '：' + summary + param + requestId + original;
+  return apiKey ? result.split(apiKey).join('[已隐藏 Key]') : result;
 };
 
 const elevenLabsFetchAudio = async (
