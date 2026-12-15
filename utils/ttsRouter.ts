@@ -100,7 +100,7 @@ export const cleanTextForTtsProvider = (text: string, apiConfig: APIConfig): str
   return cleanTextForTts(text);
 };
 
-export const stripTtsMarkupForDisplay = (text: string, apiConfig: APIConfig): string => {
+export const stripTtsMarkupForDisplay = (text: string, apiConfig: Pick<APIConfig, 'ttsProvider'>): string => {
   const provider = resolveTtsProvider(apiConfig);
   if (provider === 'fishaudio') return stripFishMarkupForDisplay(text);
   if (provider === 'elevenlabs') return stripElevenLabsMarkupForDisplay(text);

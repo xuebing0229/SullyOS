@@ -211,10 +211,10 @@ export const cleanTextForTtsElevenLabs = (raw: string, model?: string | null): s
         .replace(/%%BILINGUAL%%[\s\S]*/i, '')
         .replace(/<字幕>[\s\S]*?<\/字幕>/g, '')
         .replace(/<#\s*[\d.]+\s*#>/g, '')
-        .replace(/（[^）]{0,80}）/g, '')
-        .replace(/\(([^)]{1,60})\)/g, (_match, inner:string) => {
+        // 兼容旧的已知英文声音标签；其他半角/全角括注不擅自丢弃，交给当前模型处理。
+        .replace(/\(([^)]{1,60})\)/g, (match, inner: string) => {
           const cue = normalizeElevenLabsCue(inner);
-          return supportsAudioTags && cue ? '[' + cue + ']' : '';
+          return supportsAudioTags && cue ? '[' + cue + ']' : match;
         })
         .replace(/\n{2,}/g, supportsAudioTags ? ' [pause] ' : '……')
         .replace(/\n+/g, ' ').replace(/\s+/g, ' ')

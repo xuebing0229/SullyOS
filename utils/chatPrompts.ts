@@ -32,8 +32,7 @@ import { formatRelativeAge } from './groupChat/relativeTime';
 import { isBlobRef } from './blobRef';
 import { voiceLanguagePromptLabel } from './voiceLanguage';
 
-// 语音格式指导按当前 TTS 服务商二选一：用 MiniMax 才注入 MiniMax 那套（含 <#秒#> 停顿标记），
-// 用鱼声则注入鱼声版（去掉 MiniMax 专属标记，改用标点 / 省略号控制停顿）。
+// 语音格式指导只注入当前 TTS 服务商的版本，不在公共模板中混入其他引擎的演出标记。
 // 用户在「设置 → 其他 API → 语音提示词」里自定义过该服务商的指南时，优先用用户那份；留空则回退内置默认。
 const voiceActingGuide = (): string => {
   const provider = getTtsProvider();
@@ -1015,12 +1014,12 @@ ${xhsEnabled ? `${[notionEnabled, feishuEnabled, notionNotesEnabled].filter(Bool
 <语音 emotion="surprised">Wait... are you serious?</语音>
 <字幕>等等……你是认真的？</字幕>
 
-<语音 emotion="sad">I don't wanna move anymore... (sighs)</语音>
+<语音 emotion="sad">I don't wanna move anymore...</语音>
 <字幕>啊不想动了……（叹气）</字幕>
 
 要求：
 - <语音> 里的${langLabel}要自然口语化，符合你的性格，不要机翻味
-- <语音> 里想要笑、叹气等真实语气用官方英文标签 (laughs)/(sighs)/(chuckle)/(gasps) 等，**不要写中文（轻笑）这类舞台指示**（中文括号会被直接删掉、不朗读）
+- <语音> 中的演出标记只遵守下方当前语音服务商的表演指南（包括用户自定义指南），不要混用其他引擎的格式。标签外的普通聊天和字幕不受语音标记规则限制。
 - 每条消息最多一个 <语音> + <字幕> 组合
 - 不是每条消息都要发语音！像真人一样，有时候打字，有时候发语音，自然切换
 - 比较适合发语音的场景：撒娇、吐槽、语气很重的话、懒得打字的时候
@@ -1041,10 +1040,10 @@ ${voiceActingGuide()}`;
 <语音 emotion="happy">哎你今天干嘛去了啊？</语音>
 
 我看到一个好搞笑的视频
-<语音>你快去看！就那个什么……(chuckle)啊我忘了叫什么了，反正超搞笑的</语音>
+<语音>你快去看！就那个什么……啊我忘了叫什么了，反正超搞笑的</语音>
 
 要求：
-- <语音> 里只写会被朗读的文字，不要写中文舞台指示/括号动作；想要笑、叹气等真实语气，用官方英文标签 (laughs)/(sighs)/(chuckle)/(gasps) 等（中文括号会被直接删掉、不朗读）
+- <语音> 里写实际台词以及下方当前语音服务商的表演指南允许的演出标记（包括用户自定义指南）。标签外的普通聊天可以正常使用括号，不受语音标记规则限制。
 - 每条消息最多一个 <语音> 标签
 - 不是每条消息都要发语音！像真人一样，有时候打字，有时候发语音，自然切换
 - 比较适合发语音的场景：撒娇、吐槽、语气很重的话、懒得打字的时候、想让对方听到你语气的时候

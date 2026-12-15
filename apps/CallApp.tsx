@@ -238,8 +238,8 @@ const sanitizeAssistantOutput = (raw: string) => {
   // MiniMax 偶尔会收到 [slight laugh] 这类漂移写法；转成可执行的官方 sound tag，
   // 不支持的纯英文方括号舞台词则删除，避免真的念出“slight laugh”。
   let text = stripCallSourceMarkers(raw);
-  if (getTtsProvider() === 'minimax') text = normalizeMiniMaxSquareVoiceCues(text);
-  return stripCallTextFormatting(stripEmotionTags(text)
+  if (getTtsProvider() === 'minimax') text = stripEmotionTags(normalizeMiniMaxSquareVoiceCues(text));
+  return stripCallTextFormatting(text
     .replace(/^\s*\[?\d{1,2}:\d{2}(?::\d{2})?\]?\s*/gm, '')
     .replace(/^\s*\[?\d{4}[\/-]\d{1,2}[\/-]\d{1,2}(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?\]?\s*/gm, '')
     .replace(/^\s*时间戳[:：].*$/gim, ''));
@@ -513,7 +513,7 @@ ${currentVoiceActingGuide()}
 
 要求：
 - <语音> 里的翻译要自然口语化，不要机翻味，要符合你的角色性格
-- <语音> 里只写会被朗读的文字；演出标记继续遵守上方「当前引擎规则」，不要混用其它引擎语法，也不要写中文舞台旁白
+- <语音> 里写实际台词以及上方「当前引擎规则」允许的演出标记（包括用户自定义指南），不要混用其它引擎语法
 - 每条消息只有一个 <语音> 标签，emotion 属性可选；情绪不强就别加
 - 中文部分和 <语音> 部分表达的意思要一致` : '';
   return [coreContext, timeContext, callPrompt, voiceLangPrompt].filter(Boolean).join('\n\n');

@@ -131,6 +131,12 @@ describe('ElevenLabs v4 migration and text cleanup', () => {
       .toBe('[laughs] 你好 [sighs]');
   });
 
+  it('preserves non-aliased half-width and full-width parentheses for v4 and Turbo', () => {
+    const input = '(soft intimate whisper) 你好（轻声喘息）(普通括注)[pause]再说。';
+    expect(cleanTextForTtsElevenLabs(input, 'eleven_v4')).toBe(input);
+    expect(cleanTextForTtsElevenLabs(input, 'eleven_v4_turbo')).toBe(input);
+  });
+
   it('passes every single-bracket v4 Audio Tag through verbatim', () => {
     expect(cleanTextForTtsElevenLabs(
       '<语音>[wet squeeze] 阿竹……[spank — sharp, loud crack]再来。[急促喘息]等等。[!!! / ???]好。</语音>',

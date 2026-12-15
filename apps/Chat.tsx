@@ -95,7 +95,7 @@ import VibeReferenceLibraryModal from '../components/chat/VibeReferenceLibraryMo
 import ScheduleChangeNotice from '../components/chat/ScheduleChangeNotice';
 import { useChatAI } from '../hooks/useChatAI';
 import { useChatAutoReply } from '../hooks/useChatAutoReply';
-import { cleanTextForTts, parseVoiceOutput } from '../utils/minimaxTts';
+import { parseVoiceOutput } from '../utils/minimaxTts';
 import { collectVoiceBatchSubtitle, isPoisonedVoiceSubtitle } from '../utils/voiceSubtitle';
 import {
     canSynthesizeSpeech,
@@ -766,7 +766,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 // 其次是标签外的文字 (老格式 / 模型没写字幕时的兜底)。
                 // parseVoiceOutput 已做标签自愈 + 提取, 别再自己 replace 一遍。
                 originalText = parsedVoice.subtitle
-                    || (parsedVoice.display ? cleanTextForTts(parsedVoice.display) : '');
+                    || parsedVoice.display;
                 // 字幕对齐模式下中文字幕通常被 chunk 成同批次的独立气泡, 语音消息标签外没字。
                 // 先从兄弟气泡把字幕收回来当翻译 —— 确定性、零成本、跟用户看到的字幕逐字一致。
                 // (内部有结构对齐校验: 模型没守字幕格式、标签外是闲聊短句时返回空, 走下面 LLM)
@@ -788,7 +788,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 const hasBilingual = bilingualIdx !== -1;
                 if (hasBilingual && voiceLang) {
                     const langAText = cleanTextForTtsProvider(voiceSourceContent.substring(0, bilingualIdx), apiConfig);
-                    const langBText = stripTtsMarkupForDisplay(voiceSourceContent.substring(bilingualIdx + '%%BILINGUAL%%'.length), apiConfig);
+                    const langBText = voiceSourceContent.substring(bilingualIdx + '%%BILINGUAL%%'.length).trim();
                     if (!langAText || langAText.length < 2) return null;
                     spokenText = langAText;
                     originalText = langBText || '';
@@ -4540,6 +4540,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                             translationExpanded={translationExpanded}
                             isShowingTarget={showingTargetIds.has(m.id)}
                             onTranslateToggle={handleTranslateToggle}
+                            ttsProvider={resolveTtsProvider(apiConfig)}
                             voiceData={voiceDataMap[m.id]}
                             voiceLoading={voiceLoading.has(m.id)}
                             isVoicePlaying={playingMsgId === m.id}
@@ -4648,6 +4649,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                         {streamingBubbles.map((bubble, i) => (
                             <div key={`stream-preview-${i}`} data-stream-preview={i} className="transition-all duration-300">
                                 <MessageItem
+                                    ttsProvider={resolveTtsProvider(apiConfig)}
                                     msg={{
                                         id: -(i + 1),
                                         charId: char.id,

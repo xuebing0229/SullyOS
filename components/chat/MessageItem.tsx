@@ -4,11 +4,10 @@ import { avatarDecorationImageStyle, isAnniversaryFrame } from '../../utils/anni
 
 import React, { useEffect, useRef, useState } from 'react';
 const AivenFishSaleReceipt = React.lazy(() => import('../../apps/vrWorld/AivenFishSaleReceipt').then(module => ({ default: module.AivenFishSaleReceipt })));
-import { Message, ChatTheme } from '../../types';
+import { Message, ChatTheme, type TtsProvider } from '../../types';
 import { phoneFieldToText } from '../../utils/phoneEvidence';
 import { tryParseLifeSimResetCard } from '../../utils/lifeSimChatCard';
-import { VALID_INTERJECTION_TAGS, cleanVoiceMarkupForDisplay } from '../../utils/minimaxTts';
-import { stripFishCuesForDisplay } from '../../utils/fishAudioTts';
+import { stripTtsMarkupForDisplay } from '../../utils/ttsRouter';
 import { formatStatCount } from '../../utils/videoParser';
 
 import { resolveBubbleCornerRadii, shouldHideBubbleTail } from '../../utils/bubbleAppearance';
@@ -1130,6 +1129,7 @@ interface MessageItemProps {
     isShowingTarget?: boolean;
     onTranslateToggle?: (msgId: number) => void;
     // Voice TTS
+    ttsProvider?: TtsProvider;
     voiceData?: { url: string; originalText: string; spokenText?: string; lang?: string };
     voiceLoading?: boolean;
     isVoicePlaying?: boolean;
@@ -1188,6 +1188,7 @@ const MessageItem = React.memo(({
     translationExpanded,
     isShowingTarget,
     onTranslateToggle,
+    ttsProvider,
     voiceData,
     voiceLoading,
     isVoicePlaying,
@@ -3302,7 +3303,8 @@ const MessageItem = React.memo(({
     };
 
     // Robust content cleanup: strip legacy markers, separators, bilingual tags, stray formatting
-    const stripJunk = (s: string) => stripFishCuesForDisplay(stripLeakedSourceTags(s)
+    // 普通聊天正文、引用和翻译不是语音指令，保留原始括号。
+    const stripJunk = (s: string) => stripLeakedSourceTags(s)
         .replace(/%%TRANS%%[\s\S]*/gi, '')           // legacy translation marker
         .replace(/%%BILINGUAL%%/gi, '\n')            // raw bilingual marker → newline
         // stray bilingual XML tags — 容错版：全角括号/斜杠、标签内空格、简繁、少写 `>` 的截断形态
@@ -3324,14 +3326,10 @@ const MessageItem = React.memo(({
         .replace(/``+/g, '')                          // empty/stray backtick pairs
         .replace(/(^|\s)`(\s|$)/gm, '$1$2')         // lone backticks at boundaries
         .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')    // markdown links → just text
-        // TTS-only markup (<#秒#> 停顿、(sighs) 动作词) must never show in the bubble
-        .replace(/<#\s*[\d.]+\s*#>/g, '')
-        .replace(/\(([^)]{1,40})\)/g, (m, inner: string) =>
-            VALID_INTERJECTION_TAGS.has(inner.trim().toLowerCase()) ? '' : m)
         .replace(/[ \t]{2,}/g, ' ')
         .replace(/[ \t]+([，。！？、；：,.!?…])/g, '$1')
         .replace(/\n{3,}/g, '\n\n')                  // collapse excess newlines
-        .trim());   // ⚠️ 末尾再洗一遍鱼声情绪 cue（[excited]/[pause]/(laughs) 等），避免漏到气泡/翻译里
+        .trim();
 
     const sarSurfaceText = typeof m.metadata?.sarModuleSurface?.surface === 'string'
         ? m.metadata.sarModuleSurface.surface.trim()
@@ -3339,9 +3337,8 @@ const MessageItem = React.memo(({
     const hasSarSurface = !!sarSurfaceText;
     const rawContent = hasSarSurface && !showSarTruth ? sarSurfaceText : m.content;
 
-    // 语音文字（转文字面板 / 语音条预览）显示前：先洗 MiniMax 标记，再洗鱼声情绪 cue，
-    // 两家服务商的演出标记都不会漏给用户看。
-    const cleanVoiceText = (t?: string | null) => stripFishCuesForDisplay(cleanVoiceMarkupForDisplay(t ?? ''));
+    // 只有真正的语音原文才按当前服务商剥演出标记；字幕、普通文字不走语音清洗。
+    const cleanVoiceText = (t?: string | null) => stripTtsMarkupForDisplay(t ?? '', { ttsProvider });
 
     // 引用快照原样存着 %%BILINGUAL%% 等原始标记（双语消息），预览前先清洗。
     // 历史快照里还可能原样躺着图片令牌 / data: / 图床 URL（用户侧引用图片消息时曾直接落库），
@@ -3381,15 +3378,13 @@ const MessageItem = React.memo(({
         ?? voiceMarkupContent.match(/<[语語]音[^>]*>([\s\S]*)$/)?.[1]
         ?? ''
     ).replace(/<字幕>[\s\S]*?<\/字幕>/g, '').trim()) : '';
-    const voiceSubtitleText = cleanVoiceText(
-        voiceMarkupContent.match(/<字幕>([\s\S]*?)<\/字幕>/)?.[1] || '',
-    );
+    const voiceSubtitleText = (voiceMarkupContent.match(/<字幕>([\s\S]*?)<\/字幕>/)?.[1] || '').trim();
     const generatedVoiceText = showSarTruth && hasSarSurface && voiceTagText
         ? voiceTagText
         : cleanVoiceText(voiceData?.spokenText);
     const generatedVoiceSubtitle = showSarTruth && hasSarSurface
         ? voiceSubtitleText
-        : cleanVoiceText(voiceData?.originalText);
+        : (voiceData?.originalText || '').trim();
     const hasVoiceContent = voiceData?.url || voiceLoading || hasVoiceTag;
     // Don't render empty bubbles (e.g. messages that were just "---"), unless voice data exists or pending
     if (!displayContent && !hasVoiceContent) return null;
@@ -3706,6 +3701,7 @@ const MessageItem = React.memo(({
            prev.previewExpanded === next.previewExpanded &&
            prev.previewTransferOpen === next.previewTransferOpen &&
            prev.suppressEntranceAnimation === next.suppressEntranceAnimation &&
+           prev.ttsProvider === next.ttsProvider &&
            prev.voiceData?.url === next.voiceData?.url &&
            prev.voiceLoading === next.voiceLoading &&
            prev.isVoicePlaying === next.isVoicePlaying;
