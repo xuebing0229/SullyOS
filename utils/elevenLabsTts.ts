@@ -51,25 +51,6 @@ Eleven v4 支持方括号 Audio Tags，而且比 v3 更擅长理解上下文和�
 export const getElevenLabsVoiceActingGuide = (_model?: string | null): string =>
   ELEVENLABS_V4_VOICE_ACTING_GUIDE;
 
-const ELEVENLABS_CUE_ALIASES: Record<string, string> = {
-  laugh: 'laughs', laughing: 'laughs', laughs: 'laughs', giggle: 'chuckles', giggles: 'chuckles',
-  chuckle: 'chuckles', chuckling: 'chuckles', chuckles: 'chuckles',
-  whisper: 'whispers', whispering: 'whispers', whispers: 'whispers',
-  sigh: 'sighs', sighing: 'sighs', sighs: 'sighs', exhale: 'exhales', exhales: 'exhales',
-  excited: 'excited', happy: 'excited', playful: 'mischievously', mischievous: 'mischievously',
-  mischievously: 'mischievously', curious: 'curious', sarcastic: 'sarcastic',
-  crying: 'crying', sobbing: 'crying', snort: 'snorts', snorts: 'snorts',
-  pause: 'pause', 'short pause': 'short pause', 'long pause': 'long pause', break: 'pause',
-  hesitate: 'hesitates', hesitates: 'hesitates', hesitant: 'hesitates',
-  softly: 'softly', soft: 'softly', calm: 'softly', breathy: 'softly',
-  angry: 'angry', sad: 'sad', nervous: 'nervously', nervously: 'nervously',
-};
-
-const normalizeElevenLabsCue = (raw: string): string => {
-  const key = (raw || '').trim().toLowerCase().replace(/\s+/g, ' ');
-  return ELEVENLABS_CUE_ALIASES[key] || '';
-};
-
 /** 支持粘贴纯 ID，也支持从常见 ElevenLabs 页面链接提取 voiceId。 */
 export const normalizeElevenLabsVoiceId = (raw?: string | null): string => {
   const value = (raw || '').trim();
@@ -211,11 +192,7 @@ export const cleanTextForTtsElevenLabs = (raw: string, model?: string | null): s
         .replace(/%%BILINGUAL%%[\s\S]*/i, '')
         .replace(/<字幕>[\s\S]*?<\/字幕>/g, '')
         .replace(/<#\s*[\d.]+\s*#>/g, '')
-        // 兼容旧的已知英文声音标签；其他半角/全角括注不擅自丢弃，交给当前模型处理。
-        .replace(/\(([^)]{1,60})\)/g, (match, inner: string) => {
-          const cue = normalizeElevenLabsCue(inner);
-          return supportsAudioTags && cue ? '[' + cue + ']' : match;
-        })
+        // 半角和全角圆括号原样保留，不套用其他服务商的声音标签规则。
         .replace(/\n{2,}/g, supportsAudioTags ? ' [pause] ' : '……')
         .replace(/\n+/g, ' ').replace(/\s+/g, ' ')
         .replace(/\s+([，。！？、；：,.!?…])/g, '$1');
@@ -228,7 +205,6 @@ export const stripElevenLabsMarkupForDisplay = (text?: string | null): string =>
   return text
     .replace(/<#\s*[\d.]+\s*#>/g, '')
     .replace(/\[[^\[\]]*\]/g, '')
-    .replace(/\(([^)]{1,60})\)/g, (match, inner: string) => normalizeElevenLabsCue(inner) ? '' : match)
     .replace(/[ \t]{2,}/g, ' ')
     .replace(/[ \t]+([，。！？、；：,.!?…])/g, '$1')
     .replace(/[ \t]*\n[ \t]*/g, '\n')

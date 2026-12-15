@@ -126,12 +126,13 @@ describe('ElevenLabs account presets', () => {
 });
 
 describe('ElevenLabs v4 migration and text cleanup', () => {
-  it('keeps v4 tags and converts known parenthesized cues', () => {
-    expect(cleanTextForTtsElevenLabs('<语音>[laughs] 你好 (sigh)</语音>', 'eleven_v4'))
-      .toBe('[laughs] 你好 [sighs]');
+  it('passes v4 square and round bracket contents through without alias conversion', () => {
+    const text = '[laughs] 你好 (sigh) (breathy) (happy)';
+    expect(cleanTextForTtsElevenLabs(`<语音>${text}</语音>`, 'eleven_v4')).toBe(text);
+    expect(cleanTextForTtsElevenLabs(`<语音>${text}</语音>`, 'eleven_v4_turbo')).toBe(text);
   });
 
-  it('preserves non-aliased half-width and full-width parentheses for v4 and Turbo', () => {
+  it('preserves arbitrary half-width and full-width parentheses for v4 and Turbo', () => {
     const input = '(soft intimate whisper) 你好（轻声喘息）(普通括注)[pause]再说。';
     expect(cleanTextForTtsElevenLabs(input, 'eleven_v4')).toBe(input);
     expect(cleanTextForTtsElevenLabs(input, 'eleven_v4_turbo')).toBe(input);
@@ -156,6 +157,10 @@ describe('ElevenLabs v4 migration and text cleanup', () => {
     expect(normalizeElevenLabsModel('eleven_flash_v2_5')).toBe('eleven_v4');
     expect(normalizeElevenLabsModel('eleven_multilingual_v2')).toBe('eleven_v4');
     expect(normalizeElevenLabsModel('eleven_v4_turbo')).toBe('eleven_v4_turbo');
+  });
+
+  it('does not treat ordinary parentheses as ElevenLabs display markup', () => {
+    expect(stripElevenLabsMarkupForDisplay('[whispers] 你好 (sigh)（备注）')).toBe('你好 (sigh)（备注）');
   });
 
   it('hides every single-bracket Audio Tag from ElevenLabs voice display', () => {
